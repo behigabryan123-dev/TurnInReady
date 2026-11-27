@@ -41,5 +41,16 @@ export interface Assignment {
   updatedAt: string;
 }
 
+export interface ExtractedAssignment {
+  title: string;
+  courseCode: string;
+  dueDate: string;
+  instructions: string;
+  notes: string;
+  checklist: string[];
+  requiredFileFormat: string;
+  filenamePattern: string;
+}
+
 export type StatusFilter = "All" | AssignmentStatus;
 export type SortOption = "due-asc" | "due-desc" | "course" | "status";

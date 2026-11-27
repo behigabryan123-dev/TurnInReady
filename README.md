@@ -39,6 +39,18 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 
 Assignments are stored per user in Supabase; the legacy `localStorage` array is imported once when a user first signs in, and new accounts start empty.
 
+## Assignment file import setup
+
+The New Assignment modal can read a teacher's assignment sheet (`.pdf`, `.docx`, `.txt`, max 3 MB) and pre-fill the form. Files are processed in memory and never stored.
+
+1. Re-run [`supabase/schema.sql`](./supabase/schema.sql) in the Supabase SQL Editor. It is safe to re-run and adds the `upload_usage` table plus the `consume_upload_quota` function.
+2. Create a free Gemini API key at [Google AI Studio](https://aistudio.google.com/apikey) and add `GEMINI_API_KEY` to `.env.local` and to Vercel (Production and Preview). `GEMINI_MODEL` is optional and defaults to `gemini-3.5-flash-lite`.
+3. Redeploy after adding the Vercel variables.
+
+The API route calls Gemini server-side. Limits are 3 imports per user per day, 20 per day globally, and 2 per minute globally. Long documents are truncated to 12,000 characters. Scanned PDFs with no selectable text are rejected with a message asking the user to fill the form manually.
+
+**Note on free-tier data use:** Google states that content submitted on the Gemini API free tier may be used to improve its products. Do not use this feature with documents you are not comfortable sending to Google under those terms.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
