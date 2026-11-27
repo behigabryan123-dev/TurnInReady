@@ -1,19 +1,27 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, CalendarClock, CheckCircle2, Filter, LayoutDashboard, Plus, RotateCcw, Search } from "lucide-react";
+import { BookOpen, CalendarClock, CheckCircle2, Filter, LayoutDashboard, Loader2, LogOut, Plus, Search } from "lucide-react";
 import { Assignment, SortOption, StatusFilter } from "@/lib/types";
-import { loadAssignments, resetAssignments, saveAssignments } from "@/lib/storage";
+import { clearLegacyAssignments, hasMigrated, markMigrated, readLegacyAssignments } from "@/lib/storage";
 import { isDueSoon } from "@/lib/utils";
+import { formatAuthError } from "@/lib/auth-errors";
+import { fetchAssignments, insertAssignment, insertAssignments, deleteAssignment as deleteAssignmentRow, updateAssignment as updateAssignmentRow } from "@/lib/assignments-repo";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { AssignmentCard } from "@/components/AssignmentCard";
 import { AssignmentWorkspace } from "@/components/AssignmentWorkspace";
 import { AssignmentForm } from "@/components/AssignmentForm";
+import { AuthScreen } from "@/components/AuthScreen";
+import { WelcomeEmptyState } from "@/components/WelcomeEmptyState";
+import { useAuth } from "@/components/AuthProvider";
 
 const STATUS_FILTERS: StatusFilter[] = ["All", "To Do", "In Progress", "Ready to Submit", "Submitted"];
 
 export default function Home() {
+  const { user, loading: authLoading, configured, signOut } = useAuth();
   const [assignments, setAssignments] = useState<Assignment[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
@@ -22,15 +30,46 @@ export default function Home() {
   const [query, setQuery] = useState("");
 
   useEffect(() => {
-    const data = loadAssignments();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage after mount
-    setAssignments(data);
-    setLoaded(true);
-  }, []);
+    if (authLoading) return;
+    if (!user || !configured) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- clear the workspace when signed out
+      setAssignments([]);
+      setDataLoading(false);
+      return;
+    }
 
-  useEffect(() => {
-    if (loaded) saveAssignments(assignments);
-  }, [assignments, loaded]);
+    let active = true;
+    setDataLoading(true);
+    setDataError("");
+
+    void (async () => {
+      try {
+        const supabase = getSupabaseBrowserClient();
+        const cloudAssignments = await fetchAssignments(supabase, user.id);
+        let nextAssignments = cloudAssignments;
+
+        if (cloudAssignments.length === 0 && !hasMigrated(user.id)) {
+          const legacyAssignments = readLegacyAssignments();
+          if (legacyAssignments.length > 0) {
+            await insertAssignments(supabase, user.id, legacyAssignments);
+            nextAssignments = legacyAssignments;
+          }
+          clearLegacyAssignments();
+        }
+        markMigrated(user.id);
+
+        if (active) setAssignments(nextAssignments);
+      } catch (err) {
+        if (active) setDataError(formatAuthError(err));
+      } finally {
+        if (active) setDataLoading(false);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [user, configured, authLoading]);
 
   const selected = useMemo(() => assignments.find((a) => a.id === selectedId) ?? null, [assignments, selectedId]);
 
@@ -68,32 +107,57 @@ export default function Home() {
     return result;
   }, [assignments, statusFilter, courseFilter, sortBy, query]);
 
-  function updateAssignment(next: Assignment) {
-    setAssignments((prev) => prev.map((a) => (a.id === next.id ? next : a)));
+  function requireSession() {
+    if (!user) throw new Error("Please sign in again.");
+    return { supabase: getSupabaseBrowserClient(), userId: user.id };
   }
 
-  function deleteAssignment(id: string) {
+  function reportError(err: unknown) {
+    setDataError(formatAuthError(err));
+  }
+
+  async function updateAssignment(next: Assignment) {
+    const previous = assignments;
+    setAssignments((prev) => prev.map((a) => (a.id === next.id ? next : a)));
+    try {
+      const { supabase, userId } = requireSession();
+      await updateAssignmentRow(supabase, userId, next);
+    } catch (err) {
+      setAssignments(previous);
+      reportError(err);
+    }
+  }
+
+  async function deleteAssignment(id: string) {
+    const previous = assignments;
     setAssignments((prev) => prev.filter((a) => a.id !== id));
     if (selectedId === id) setSelectedId(null);
+    try {
+      const { supabase, userId } = requireSession();
+      await deleteAssignmentRow(supabase, userId, id);
+    } catch (err) {
+      setAssignments(previous);
+      reportError(err);
+    }
   }
 
-  function createAssignment(assignment: Assignment) {
+  async function createAssignment(assignment: Assignment) {
+    const previous = assignments;
     setAssignments((prev) => [assignment, ...prev]);
     setShowNew(false);
     setSelectedId(assignment.id);
-  }
-
-  function handleReset() {
-    if (confirm("Reset all assignments to the sample data? Your current changes will be replaced.")) {
-      const seed = resetAssignments();
-      setAssignments(seed);
-      setSelectedId(null);
-      setStatusFilter("All");
-      setCourseFilter("All");
-      setSortBy("due-asc");
-      setQuery("");
+    try {
+      const { supabase, userId } = requireSession();
+      await insertAssignment(supabase, userId, assignment);
+    } catch (err) {
+      setAssignments(previous);
+      reportError(err);
     }
   }
+
+  if (!configured) return <SetupRequired />;
+  if (authLoading || (user && dataLoading)) return <LoadingScreen />;
+  if (!user) return <AuthScreen />;
 
   return (
     <div className="min-h-screen bg-slate-100">
@@ -108,9 +172,12 @@ export default function Home() {
               <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">TurnInReady</h1>
               <p className="text-sm text-slate-600">Assignment Workspace &amp; Pre-Flight Submission Checker</p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={handleReset} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
-                <RotateCcw className="h-4 w-4" /> Reset Sample Data
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="max-w-[180px] truncate text-sm text-slate-600" title={(user.user_metadata?.full_name || user.email) ?? ""}>
+                {user.user_metadata?.full_name || user.email}
+              </span>
+              <button onClick={() => void signOut()} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                <LogOut className="h-4 w-4" /> Log out
               </button>
               <button onClick={() => setShowNew(true)} className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 shadow-sm">
                 <Plus className="h-4 w-4" /> New Assignment
@@ -128,6 +195,9 @@ export default function Home() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6">
+        {dataError && (
+          <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{dataError}</div>
+        )}
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm mb-6">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <label className="text-sm">
@@ -161,8 +231,8 @@ export default function Home() {
           </div>
         </div>
 
-        {!loaded ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">Loading assignments...</div>
+        {assignments.length === 0 ? (
+          <WelcomeEmptyState onCreate={() => setShowNew(true)} />
         ) : filtered.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-500"><BookOpen className="h-6 w-6" /></div>
@@ -210,5 +280,27 @@ function StatCard({ icon, label, value, tone, subtitle }: { icon: React.ReactNod
         <div className={`rounded-lg p-2.5 ${tones[tone]}`}>{icon}</div>
       </div>
     </div>
+  );
+}
+
+function LoadingScreen() {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-100 text-slate-600">
+      <Loader2 className="h-7 w-7 animate-spin text-indigo-600" />
+      <p className="text-sm">Checking your session...</p>
+    </main>
+  );
+}
+
+function SetupRequired() {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
+      <div className="w-full max-w-md rounded-2xl border border-amber-200 bg-white p-6 shadow-xl">
+        <h1 className="text-xl font-semibold text-slate-900">Setup required</h1>
+        <p className="mt-2 text-sm text-slate-600">Add these environment variables to <code className="rounded bg-slate-100 px-1">.env.local</code> and restart the dev server:</p>
+        <pre className="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">{`NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...`}</pre>
+      </div>
+    </main>
   );
 }

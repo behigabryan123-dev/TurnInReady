@@ -29,6 +29,16 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
+## Authentication setup
+
+1. Create a Supabase project. Run [`supabase/schema.sql`](./supabase/schema.sql) in the SQL Editor to create the private `assignments` table and row-level security policies.
+2. Copy [`.env.example`](./.env.example) to `.env.local` and fill in the project URL and anon key. Add the same variables in Vercel (Production and Preview).
+3. In Supabase Auth settings: enable Email and Google providers, set the Site URL to your deployed URL, and add your deployed URL plus `http://localhost:3000/**` to Redirect URLs.
+4. For Google, add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI in Google Cloud, and paste the client ID/secret into Supabase.
+5. Configure an SMTP provider for password-reset emails in production.
+
+Assignments are stored per user in Supabase; the legacy `localStorage` array is imported once when a user first signs in, and new accounts start empty.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

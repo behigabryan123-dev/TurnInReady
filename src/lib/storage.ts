@@ -1,36 +1,36 @@
 import { Assignment } from "./types";
-import { createSeedAssignments } from "./seed";
 
 export const STORAGE_KEY = "turninready.assignments.v1";
 
-export function loadAssignments(): Assignment[] {
+const MIGRATION_PREFIX = "turninready.migrated.";
+
+function migrationKey(userId: string): string {
+  return `${MIGRATION_PREFIX}${userId}`;
+}
+
+export function readLegacyAssignments(): Assignment[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seed = createSeedAssignments();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-      return seed;
-    }
+    if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) throw new Error("Invalid data");
-    return parsed as Assignment[];
+    return Array.isArray(parsed) ? (parsed as Assignment[]) : [];
   } catch {
-    const seed = createSeedAssignments();
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-    return seed;
+    return [];
   }
 }
 
-export function saveAssignments(assignments: Assignment[]): void {
+export function hasMigrated(userId: string): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem(migrationKey(userId)) === "true";
+}
+
+export function markMigrated(userId: string): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(assignments));
+  window.localStorage.setItem(migrationKey(userId), "true");
 }
 
-export function resetAssignments(): Assignment[] {
-  const seed = createSeedAssignments();
-  if (typeof window !== "undefined") {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-  }
-  return seed;
+export function clearLegacyAssignments(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(STORAGE_KEY);
 }
