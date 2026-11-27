@@ -230,7 +230,6 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
                         <label className="text-sm"><span className="mb-1 block text-slate-600">Required File Format</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={draft.submissionRules.requiredFileFormat} onChange={(e) => setDraft({ ...draft, submissionRules: { ...draft.submissionRules, requiredFileFormat: e.target.value } })} /></label>
                         <label className="text-sm"><span className="mb-1 block text-slate-600">Filename Pattern</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={draft.submissionRules.filenamePattern} onChange={(e) => setDraft({ ...draft, submissionRules: { ...draft.submissionRules, filenamePattern: e.target.value } })} /></label>
                         <label className="text-sm"><span className="mb-1 block text-slate-600">Filename Example</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={draft.submissionRules.filenameExample} onChange={(e) => setDraft({ ...draft, submissionRules: { ...draft.submissionRules, filenameExample: e.target.value } })} /></label>
-                        <label className="text-sm"><span className="mb-1 block text-slate-600">Submission Portal / Notes</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={draft.submissionRules.submissionPortal} onChange={(e) => setDraft({ ...draft, submissionRules: { ...draft.submissionRules, submissionPortal: e.target.value } })} /></label>
                         <label className="text-sm sm:col-span-2"><span className="mb-1 block text-slate-600">Submission Steps (one per line)</span><textarea className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[90px]" value={draft.submissionRules.submissionSteps.join("\n")} onChange={(e) => setDraft({ ...draft, submissionRules: { ...draft.submissionRules, submissionSteps: e.target.value.split("\n").map(s => s.trim()).filter(Boolean) } })} /></label>
                       </div>
                     </div>
@@ -248,7 +247,6 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
                     <div className="grid gap-3 sm:grid-cols-2 pt-2">
                       <div className="rounded-lg bg-slate-50 p-3"><div className="text-slate-500 text-xs uppercase tracking-wide">File Format</div><div className="font-medium text-slate-800">{current.submissionRules.requiredFileFormat}</div></div>
                       <div className="rounded-lg bg-slate-50 p-3"><div className="text-slate-500 text-xs uppercase tracking-wide">Filename Pattern</div><div className="font-medium text-slate-800 break-all">{current.submissionRules.filenamePattern}</div></div>
-                      <div className="rounded-lg bg-slate-50 p-3 sm:col-span-2"><div className="text-slate-500 text-xs uppercase tracking-wide">Submission Portal</div><div className="font-medium text-slate-800">{current.submissionRules.submissionPortal}</div></div>
                     </div>
                   </div>
                 )}
@@ -356,7 +354,6 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
                   ))}
                 </div>
                 <div className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">
-                  <div><span className="font-medium text-slate-700">Portal:</span> {current.submissionRules.submissionPortal}</div>
                   <div className="mt-2"><span className="font-medium text-slate-700">Steps:</span></div>
                   <ol className="list-decimal list-inside mt-1 space-y-1">
                     {current.submissionRules.submissionSteps.map((step, i) => <li key={i}>{step}</li>)}

@@ -142,17 +142,10 @@ export default function Home() {
   }
 
   async function createAssignment(assignment: Assignment) {
-    const previous = assignments;
+    const { supabase, userId } = requireSession();
+    await insertAssignment(supabase, userId, assignment);
     setAssignments((prev) => [assignment, ...prev]);
-    setShowNew(false);
     setSelectedId(assignment.id);
-    try {
-      const { supabase, userId } = requireSession();
-      await insertAssignment(supabase, userId, assignment);
-    } catch (err) {
-      setAssignments(previous);
-      reportError(err);
-    }
   }
 
   if (!configured) return <SetupRequired />;

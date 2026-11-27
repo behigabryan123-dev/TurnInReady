@@ -39,7 +39,6 @@ export function createSeedAssignments(): Assignment[] {
         requiredFileFormat: ".py",
         filenamePattern: "LastName_CS212_EverydayActivity.py",
         filenameExample: "Garcia_CS212_EverydayActivity.py",
-        submissionPortal: "Canvas > CS 212 > Assignments > Everyday Activity",
         submissionSteps: [
           "Confirm your file runs without errors in Python 3.",
           "Rename the file to match the required filename pattern.",
@@ -83,7 +82,6 @@ export function createSeedAssignments(): Assignment[] {
         requiredFileFormat: ".docx or .pdf",
         filenamePattern: "LastName_ENG101_LiteraryAnalysis.pdf",
         filenameExample: "Garcia_ENG101_LiteraryAnalysis.pdf",
-        submissionPortal: "Canvas > ENG 101 > Assignments > Essay 2",
         submissionSteps: [
           "Export the final essay as PDF (or DOCX if requested).",
           "Verify MLA formatting, page numbers, and Works Cited.",
@@ -127,7 +125,6 @@ export function createSeedAssignments(): Assignment[] {
         requiredFileFormat: ".pdf",
         filenamePattern: "LastName_CHEM110L_LabReport3.pdf",
         filenameExample: "Garcia_CHEM110L_LabReport3.pdf",
-        submissionPortal: "Gradescope > CHEM 110L > Lab Report 3",
         submissionSteps: [
           "Export report as PDF and confirm all pages are included.",
           "Verify filename follows the required pattern.",

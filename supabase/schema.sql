@@ -10,6 +10,9 @@ create table if not exists public.assignments (
   updated_at timestamptz not null default now()
 );
 
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.assignments to authenticated;
+
 create index if not exists assignments_user_id_created_at_idx
   on public.assignments (user_id, created_at desc);
 

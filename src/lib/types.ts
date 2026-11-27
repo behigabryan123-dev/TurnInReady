@@ -16,7 +16,6 @@ export interface SubmissionRules {
   requiredFileFormat: string;
   filenamePattern: string;
   filenameExample: string;
-  submissionPortal: string;
   submissionSteps: string[];
 }
 
