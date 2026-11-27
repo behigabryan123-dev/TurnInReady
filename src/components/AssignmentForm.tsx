@@ -64,14 +64,24 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
         method: "POST",
         body,
       });
-      const payload = (await response.json()) as {
-        assignment?: ExtractedAssignment;
-        error?: string;
-      };
-      if (!response.ok || !payload.assignment) {
+      const raw = await response.text();
+      let payload: { assignment?: ExtractedAssignment; error?: string } = {};
+      if (raw) {
+        try {
+          payload = JSON.parse(raw) as typeof payload;
+        } catch {
+          throw new Error(
+            `The server returned an unreadable response (${response.status}). Please try again.`,
+          );
+        }
+      }
+      if (!response.ok) {
         throw new Error(
-          payload.error ?? "We couldn't read that file. Please fill the form manually.",
+          payload.error ?? `Couldn't process the file (${response.status}). Please try again.`,
         );
+      }
+      if (!payload.assignment) {
+        throw new Error("We couldn't read that file. Please fill the form manually.");
       }
 
       const data = payload.assignment;

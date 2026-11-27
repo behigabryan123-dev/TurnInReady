@@ -1,5 +1,3 @@
-import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
 import { z } from "zod";
 import type { ExtractedAssignment } from "@/lib/types";
 
@@ -95,6 +93,9 @@ export async function extractText(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   if (name.endsWith(".pdf")) {
+    // Loaded only for PDFs: pdfjs-dist touches browser globals at module scope,
+    // which can crash the whole route if imported eagerly on serverless.
+    const { PDFParse } = await import("pdf-parse");
     const parser = new PDFParse({ data: bytes });
     try {
       const result = await parser.getText();
@@ -105,6 +106,7 @@ export async function extractText(file: File): Promise<string> {
   }
 
   if (name.endsWith(".docx")) {
+    const { default: mammoth } = await import("mammoth");
     const result = await mammoth.extractRawText({ buffer: Buffer.from(bytes) });
     return result.value ?? "";
   }
