@@ -57,6 +57,9 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
   const current = editing ? draft : assignment;
   const progress = checklistProgress(current);
   const readiness = getReadiness(current);
+  const preflightTotal = current.preflightChecks.length;
+  const preflightRemaining = current.preflightChecks.filter((c) => !c.checked);
+  const preflightDone = preflightTotal - preflightRemaining.length;
 
   const filenamePreview = useMemo(() => {
     const ln = lastName.trim() || "LastName";
@@ -302,14 +305,18 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
                   <ReadinessBadge label={readiness.label} tone={readiness.tone} />
                 </div>
                 <div className="mb-4">
-                  <div className="flex justify-between text-xs text-slate-500 mb-1"><span>Readiness</span><span>{readiness.percent}%</span></div>
+                  <div className="flex justify-between text-xs text-slate-500 mb-1"><span>Readiness: {preflightDone} of {preflightTotal} checks done</span><span>{readiness.percent}%</span></div>
                   <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
                     <div className={cn("h-full rounded-full transition-all", readiness.tone === "green" ? "bg-emerald-500" : readiness.tone === "amber" ? "bg-amber-500" : "bg-red-500")} style={{ width: `${readiness.percent}%` }} />
                   </div>
+                  <p className="mt-2 text-xs text-slate-500">Every check counts equally. Below 60% is Not Ready, 60% to 99% is Almost Ready, and 100% is Cleared for Submission.</p>
+                  {preflightRemaining.length > 0 && (
+                    <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Still to do ({preflightRemaining.length}): {preflightRemaining.map((c) => c.text).join("; ")}</p>
+                  )}
                 </div>
                 <div className="space-y-2">
                   {current.preflightChecks.map((item) => (
-                    <label key={item.id} className="flex items-start gap-3 rounded-lg border border-slate-200 px-3 py-2.5 hover:bg-slate-50 cursor-pointer">
+                    <label key={item.id} className={cn("flex items-start gap-3 rounded-lg border px-3 py-2.5 cursor-pointer", item.checked ? "border-slate-200 hover:bg-slate-50" : "border-amber-300 bg-amber-50/60 hover:bg-amber-50")}>
                       <input type="checkbox" checked={item.checked} onChange={() => togglePreflight(item.id)} className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
                       <span className={cn("text-sm", item.checked ? "text-slate-500 line-through" : "text-slate-800")}>{item.text}</span>
                     </label>
@@ -340,7 +347,7 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
 
               <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                 <h3 className="text-lg font-semibold text-slate-900 mb-2">Submission Status</h3>
-                <p className="text-sm text-slate-500 mb-4">Update status when you&apos;re ready. You&apos;ll get a warning if key pre-flight checks are still unchecked.</p>
+                <p className="text-sm text-slate-500 mb-4">Update status when you&apos;re ready. You&apos;ll get a warning if any pre-flight checks are still unchecked.</p>
                 <div className="flex flex-wrap gap-2">
                   {STATUS_OPTIONS.map((s) => (
                     <button key={s} onClick={() => requestStatusChange(s)} className={cn("rounded-lg px-3 py-2 text-sm font-medium border transition", current.status === s ? "bg-indigo-600 text-white border-indigo-600" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50")}>
@@ -368,7 +375,10 @@ export function AssignmentWorkspace({ assignment, onClose, onUpdate, onDelete }:
               <AlertTriangle className="h-6 w-6" />
               <h4 className="text-lg font-semibold text-slate-900">Pre-flight checks incomplete</h4>
             </div>
-            <p className="text-sm text-slate-600 mb-5">Some pre-flight checks are still unchecked. Are you sure you want to mark this assignment as <span className="font-medium">&quot;{confirmStatus}&quot;</span>?</p>
+            <p className="text-sm text-slate-600 mb-3">{preflightRemaining.length} of {preflightTotal} pre-flight checks are still unchecked. Are you sure you want to mark this assignment as <span className="font-medium">&quot;{confirmStatus}&quot;</span>?</p>
+            <ul className="mb-5 list-disc space-y-1 pl-5 text-sm text-slate-700">
+              {preflightRemaining.map((c) => (<li key={c.id}>{c.text}</li>))}
+            </ul>
             <div className="flex justify-end gap-2">
               <button onClick={() => setConfirmStatus(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
               <button onClick={confirmStatusChange} className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700">Mark Anyway</button>
