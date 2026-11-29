@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { CloudUpload, FileText, Loader2, Plus, X } from "lucide-react";
 import {
   Assignment,
@@ -19,6 +19,11 @@ interface Props {
 const STATUS_OPTIONS: AssignmentStatus[] = ["To Do", "In Progress", "Ready to Submit", "Submitted"];
 const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 const ACCEPTED_EXTENSIONS = [".pdf", ".docx", ".txt"];
+const GENERIC_IMPORT_ERROR =
+  "Something went wrong reading that file. Please try again or fill the form manually.";
+const IN_APP_BROWSER = /FBAN|FBAV|Messenger|Instagram|TikTok/i;
+
+type ImportFailure = Error & { detail?: string };
 
 export function AssignmentForm({ onClose, onCreate }: Props) {
   const [title, setTitle] = useState("");
@@ -35,50 +40,83 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [importError, setImportError] = useState("");
+  const [importDetail, setImportDetail] = useState("");
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [autoFilled, setAutoFilled] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const inAppBrowser = useSyncExternalStore(
+    () => () => {},
+    () => IN_APP_BROWSER.test(navigator.userAgent ?? ""),
+    () => false,
+  );
+
+  function reportImportError(message: string, detail: string, error?: unknown) {
+    console.error("Assignment file import failed:", error ?? detail);
+    setImportError(message);
+    setImportDetail(detail);
+  }
 
   async function importFile(file: File) {
     setImportError("");
+    setImportDetail("");
     const name = file.name.toLowerCase();
+    // Extension is the source of truth. Some mobile/in-app browsers report an
+    // empty or generic MIME type for perfectly valid files.
     if (!ACCEPTED_EXTENSIONS.some((extension) => name.endsWith(extension))) {
-      setImportError("Use a PDF, Word (.docx), or .txt file. Older .doc files aren't supported.");
+      reportImportError(
+        "Use a PDF, Word (.docx), or .txt file. Older .doc files aren't supported.",
+        `ValidationError: extension must be one of ${ACCEPTED_EXTENSIONS.join(", ")}`,
+      );
       return;
     }
     if (file.size === 0) {
-      setImportError("That file is empty. Choose a different file.");
+      reportImportError("That file is empty. Choose a different file.", "ValidationError: file size is 0 bytes");
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      setImportError("That file is too large. The maximum size is 3 MB.");
+      reportImportError(
+        "That file is too large. The maximum size is 3 MB.",
+        `ValidationError: file size ${file.size} bytes exceeds ${MAX_UPLOAD_BYTES}`,
+      );
       return;
     }
 
     setImporting(true);
+    let responseStatus: number | null = null;
     try {
-      const body = new FormData();
-      body.append("file", file);
-      const response = await fetch("/api/assignments/extract", {
-        method: "POST",
-        body,
-      });
+      let response: Response;
+      try {
+        const body = new FormData();
+        body.append("file", file);
+        response = await fetch("/api/assignments/extract", {
+          method: "POST",
+          body,
+        });
+        responseStatus = response.status;
+      } catch (err) {
+        const fetchError = err instanceof Error ? err : new Error(String(err));
+        reportImportError(
+          "Network error. Check your connection and try again.",
+          `${fetchError.name}: ${fetchError.message} (no HTTP response)`,
+          fetchError,
+        );
+        return;
+      }
+
       const raw = await response.text();
-      let payload: { assignment?: ExtractedAssignment; error?: string } = {};
+      let payload: { assignment?: ExtractedAssignment; error?: string; detail?: string } = {};
       if (raw) {
         try {
           payload = JSON.parse(raw) as typeof payload;
         } catch {
-          throw new Error(
-            `The server returned an unreadable response (${response.status}). Please try again.`,
-          );
+          throw new Error(`The server returned an unreadable response (HTTP ${response.status}).`);
         }
       }
       if (!response.ok) {
-        throw new Error(
-          payload.error ?? `Couldn't process the file (${response.status}). Please try again.`,
-        );
+        const failure = new Error(payload.error ?? GENERIC_IMPORT_ERROR) as ImportFailure;
+        failure.detail = payload.detail;
+        throw failure;
       }
       if (!payload.assignment) {
         throw new Error("We couldn't read that file. Please fill the form manually.");
@@ -97,10 +135,13 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
       );
       setAutoFilled(true);
       setError("");
+      setImportDetail("");
     } catch (err) {
-      setImportError(
-        err instanceof Error ? err.message : "We couldn't read that file. Please fill the form manually.",
-      );
+      const error = err instanceof Error ? err : new Error(String(err));
+      const statusText = responseStatus === null ? "no HTTP response" : `HTTP ${responseStatus}`;
+      const serverDetail = (error as ImportFailure).detail;
+      const detail = `${error.name}: ${error.message}${serverDetail ? ` — ${serverDetail}` : ""} (${statusText})`;
+      reportImportError(error.message || GENERIC_IMPORT_ERROR, detail, error);
     } finally {
       setImporting(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -170,6 +211,11 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
           </div>
           <button onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Close"><X className="h-5 w-5" /></button>
         </div>
+        {inAppBrowser && (
+          <p className="border-b border-slate-200 bg-slate-50 px-5 py-2 text-xs text-slate-600">
+            For the best experience, open this page in Safari or Chrome.
+          </p>
+        )}
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div
             onDragOver={(event) => {
@@ -188,7 +234,7 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".pdf,.docx,.txt,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+              accept=".pdf,.docx,.txt"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -206,7 +252,12 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
             </button>
           </div>
 
-          {importError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{importError}</div>}
+          {importError && (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              <p>{importError}</p>
+              {importDetail && <p className="mt-1 text-xs font-normal text-slate-500 break-words">{importDetail}</p>}
+            </div>
+          )}
           {autoFilled && (
             <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               <FileText className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -215,10 +266,10 @@ export function AssignmentForm({ onClose, onCreate }: Props) {
           )}
           {error && <div role="alert" className="rounded-lg bg-red-50 text-red-700 text-sm px-3 py-2 border border-red-200">{error}</div>}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
             <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Title *</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g., Research Paper Draft" /></label>
             <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Course Code *</span><input className="w-full rounded-lg border border-slate-300 px-3 py-2" value={courseCode} onChange={(e) => setCourseCode(e.target.value)} placeholder="e.g., CS 212" /></label>
-            <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Due Date & Time *</span><input type="datetime-local" className="w-full rounded-lg border border-slate-300 px-3 py-2" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
+            <label className="text-sm min-w-0 max-w-full"><span className="mb-1 block font-medium text-slate-700">Due Date &amp; Time *</span><input type="datetime-local" className="w-full max-w-full min-w-0 box-border rounded-lg border border-slate-300 px-3 py-2" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></label>
             <label className="text-sm"><span className="mb-1 block font-medium text-slate-700">Status</span><select className="w-full rounded-lg border border-slate-300 px-3 py-2" value={status} onChange={(e) => setStatus(e.target.value as AssignmentStatus)}>{STATUS_OPTIONS.map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
             <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Instructions / Overview</span><textarea className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[90px]" value={instructions} onChange={(e) => setInstructions(e.target.value)} /></label>
             <label className="text-sm sm:col-span-2"><span className="mb-1 block font-medium text-slate-700">Quick Notes</span><textarea className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[70px]" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

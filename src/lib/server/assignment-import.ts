@@ -72,6 +72,9 @@ function getGeminiConfig(): { apiKey: string; model: string } {
 }
 
 export function validateUpload(file: File): void {
+  // file.type is intentionally ignored. Mobile/in-app browsers often report ""
+  // or application/octet-stream for otherwise valid files; the extension is
+  // the reliable signal on both client and server.
   const name = file.name.toLowerCase();
   const allowed =
     name.endsWith(".pdf") ||

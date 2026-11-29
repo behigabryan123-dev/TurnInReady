@@ -78,11 +78,13 @@ export async function POST(request: Request) {
     if (error instanceof UploadError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
+    const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     console.error("Assignment import failed:", error);
     return NextResponse.json(
       {
         error:
           "Something went wrong reading that file. Please try again or fill the form manually.",
+        detail,
       },
       { status: 500 },
     );

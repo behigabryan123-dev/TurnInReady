@@ -19,7 +19,7 @@ export function AssignmentCard({ assignment, selected, onSelect }: Props) {
     <button
       onClick={() => onSelect(assignment.id)}
       className={cn(
-        "w-full text-left rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500",
+        "w-full min-w-0 max-w-full text-left rounded-2xl border bg-white p-4 shadow-sm transition hover:shadow-md focus:outline-none focus:ring-2 focus:ring-indigo-500",
         selected ? "border-indigo-400 ring-1 ring-indigo-300" : "border-slate-200"
       )}
     >
