@@ -96,10 +96,12 @@ export async function extractText(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   if (name.endsWith(".pdf")) {
-    // Loaded only for PDFs: pdfjs-dist touches browser globals at module scope,
-    // which can crash the whole route if imported eagerly on serverless.
+    // pdfjs-dist needs DOMMatrix/ImageData/Path2D polyfills on serverless.
+    // pdf-parse/worker installs them and supplies a native CanvasFactory, so it
+    // must be imported before pdf-parse itself.
+    const { CanvasFactory } = await import("pdf-parse/worker");
     const { PDFParse } = await import("pdf-parse");
-    const parser = new PDFParse({ data: bytes });
+    const parser = new PDFParse({ data: bytes, CanvasFactory });
     try {
       const result = await parser.getText();
       return result.text ?? "";
